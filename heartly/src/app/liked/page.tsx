@@ -1,10 +1,9 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { createClient } from "@/lib/supabase/client";
-import { Heart, LoaderCircle, MapPin, Trash2, Users } from "lucide-react";
+import { Heart, LoaderCircle, MapPin, Trash2 } from "lucide-react";
 
 type LikedProfile = {
   like_id: string;
@@ -15,7 +14,7 @@ type LikedProfile = {
   city: string;
   bio: string;
   interests: string[] | null;
-  avatar_url: string;
+  avatar_url: string | null;
 };
 
 export default function LikedPage() {
@@ -28,39 +27,45 @@ export default function LikedPage() {
     setLoading(true);
     setError("");
 
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
 
-    if (authError || !user) {
-      setError("Please log in to view your liked profiles.");
+      if (authError || !user) {
+        setError("Please log in to view your liked profiles.");
+        return;
+      }
+
+      const { data, error: queryError } = await supabase.rpc(
+        "get_my_liked_profiles"
+      );
+
+      if (queryError) {
+        console.error("Liked profiles error:", queryError);
+        setError(queryError.message);
+        return;
+      }
+
+      setProfiles((data ?? []) as LikedProfile[]);
+    } catch (err) {
+      console.error("Failed to load liked profiles:", err);
+      setError("Could not load your liked profiles.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const { data, error: queryError } = await supabase.rpc(
-      "get_my_liked_profiles"
-    );
-
-    if (queryError) {
-      console.error("Liked profiles error:", queryError);
-      setError(queryError.message);
-      setLoading(false);
-      return;
-    }
-
-    setProfiles((data ?? []) as LikedProfile[]);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadLikedProfiles();
+    void loadLikedProfiles();
   }, [loadLikedProfiles]);
 
   async function removeLike(profile: LikedProfile) {
+    if (removing) return;
+
     const confirmed = window.confirm(
       `Remove ${profile.full_name} from your liked profiles?`
     );
@@ -70,32 +75,34 @@ export default function LikedPage() {
     setRemoving(profile.like_id);
     setError("");
 
-    const supabase = createClient();
+    try {
+      const supabase = createClient();
 
-    const { data: removed, error: deleteError } = await supabase.rpc(
-  "unlike_heartly_member",
-  { p_like_id: profile.like_id }
-);
+      const { data: removed, error: deleteError } = await supabase.rpc(
+        "unlike_heartly_member",
+        { p_like_id: profile.like_id }
+      );
 
-if (!removed && !deleteError) {
-  setError("This Like was already removed.");
-  setRemoving(null);
-  await loadLikedProfiles();
-  return;
-}
+      if (deleteError) {
+        setError(deleteError.message);
+        return;
+      }
 
-    if (deleteError) {
-      console.error("Unlike error:", deleteError);
-      setError(deleteError.message);
+      if (!removed) {
+        await loadLikedProfiles();
+        setError("This like was already removed.");
+        return;
+      }
+
+      setProfiles((current) =>
+        current.filter((item) => item.like_id !== profile.like_id)
+      );
+    } catch (err) {
+      console.error("Unlike error:", err);
+      setError("Could not remove this like.");
+    } finally {
       setRemoving(null);
-      return;
     }
-
-    setProfiles((current) =>
-      current.filter((item) => item.like_id !== profile.like_id)
-    );
-
-    setRemoving(null);
   }
 
   return (
@@ -104,7 +111,7 @@ if (!removed && !deleteError) {
         <div>
           <div className="eyebrow-text">YOUR CONNECTIONS</div>
           <h1>Liked</h1>
-          <p>People you've shown interest in.</p>
+          <p>People you&apos;ve shown interest in.</p>
         </div>
       </div>
 
@@ -117,6 +124,7 @@ if (!removed && !deleteError) {
         <div className="discover-empty">
           <p>Could not load your liked profiles.</p>
           <p className="form-note">{error}</p>
+
           <button
             type="button"
             className="button button-primary"
@@ -128,13 +136,14 @@ if (!removed && !deleteError) {
       ) : profiles.length === 0 ? (
         <div className="discover-empty">
           <Heart size={36} />
-          <h3>You haven't liked anyone yet</h3>
+          <h3>You haven&apos;t liked anyone yet</h3>
           <p>Visit Discover and like a profile to see it here.</p>
         </div>
       ) : (
         <>
           <p className="form-note" style={{ marginBottom: 20 }}>
-            {profiles.length} {profiles.length === 1 ? "person" : "people"} liked
+            {profiles.length}{" "}
+            {profiles.length === 1 ? "person" : "people"} liked
           </p>
 
           {error && (
@@ -147,11 +156,23 @@ if (!removed && !deleteError) {
             {profiles.map((profile) => (
               <article className="liked-card" key={profile.like_id}>
                 <div className="liked-photo">
-                  <img src={profile.avatar_url} alt={profile.full_name} />
+                  {profile.avatar_url ? (
+                    <img
+                      src={profile.avatar_url}
+                      alt={profile.full_name}
+                    />
+                  ) : (
+                    <div className="liked-placeholder">
+                      <Heart size={32} />
+                    </div>
+                  )}
                 </div>
 
                 <div className="liked-content">
-                  <h3>{profile.full_name}, {profile.age}</h3>
+                  <h3>
+                    {profile.full_name}
+                    {profile.age ? `, ${profile.age}` : ""}
+                  </h3>
 
                   <p className="liked-city">
                     <MapPin size={14} />
@@ -161,8 +182,10 @@ if (!removed && !deleteError) {
                   <p className="liked-bio">{profile.bio}</p>
 
                   <div className="liked-tags">
-                    {(profile.interests ?? []).map((interest) => (
-                      <span key={interest}>{interest}</span>
+                    {(profile.interests ?? []).map((interest, index) => (
+                      <span key={`${interest}-${index}`}>
+                        {interest}
+                      </span>
                     ))}
                   </div>
 
@@ -172,13 +195,14 @@ if (!removed && !deleteError) {
                     type="button"
                     className="liked-remove"
                     onClick={() => removeLike(profile)}
-                    disabled={removing === profile.like_id}
+                    disabled={removing !== null}
                   >
                     {removing === profile.like_id ? (
                       <LoaderCircle size={16} className="animate-spin" />
                     ) : (
                       <Trash2 size={16} />
                     )}
+
                     {removing === profile.like_id ? "Removing..." : "Unlike"}
                   </button>
                 </div>
@@ -212,6 +236,15 @@ if (!removed && !deleteError) {
           width: 100%;
           height: 100%;
           object-fit: cover;
+          display: block;
+        }
+
+        .liked-placeholder {
+          width: 100%;
+          height: 100%;
+          display: grid;
+          place-items: center;
+          color: #47624f;
         }
 
         .liked-content {
@@ -279,6 +312,12 @@ if (!removed && !deleteError) {
         .liked-remove:disabled {
           opacity: 0.6;
           cursor: not-allowed;
+        }
+
+        @media (max-width: 600px) {
+          .liked-grid {
+            grid-template-columns: 1fr;
+          }
         }
       `}</style>
     </AppShell>

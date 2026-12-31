@@ -290,7 +290,7 @@ export function AppShell({
 
             <div>
               <b>Your safety matters</b>
-              <span>You're in control, always.</span>
+              <span>You&apos;re in control, always.</span>
             </div>
           </div>
 

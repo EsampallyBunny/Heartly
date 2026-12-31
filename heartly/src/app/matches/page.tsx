@@ -84,9 +84,9 @@ export default function MatchesPage() {
           <Heart size={28} />
           <h3>Your story is just getting started</h3>
           <p>
-            When you and someone both like each other, you'll find
-            your match here.
-          </p>
+  When you and someone both like each other, you&apos;ll find
+  your match here.
+</p>
         </div>
       ) : (
         <div className="matches-grid">
