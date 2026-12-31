@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Brand } from "./brand";
+
 import {
   Compass,
   Heart,
@@ -18,6 +19,7 @@ import {
   MoreHorizontal,
   X,
 } from "lucide-react";
+
 import { createClient } from "@/lib/supabase/client";
 
 const items = [
@@ -48,6 +50,9 @@ export function AppShell({
   const [ready, setReady] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // Admin access
+  const [isAdmin, setIsAdmin] = useState(false);
+
   const [interestedCount, setInterestedCount] = useState(0);
   const [matchesCount, setMatchesCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -63,10 +68,22 @@ export function AppShell({
         data: { user },
       } = await supabase.auth.getUser();
 
+      if (!activeRequest) return;
+
       if (!user) {
         router.replace("/login");
         return;
       }
+
+      setIsAdmin(false);
+
+      // Check existing admin verification
+      const { data: adminData, error: adminError } =
+        await supabase.rpc("get_admin_overview");
+
+      if (!activeRequest) return;
+
+      setIsAdmin(!adminError && adminData != null);
 
       const { data: profile } = await supabase
         .from("profiles")
@@ -79,11 +96,13 @@ export function AppShell({
       if (!activeRequest) return;
 
       setEmail(user.email || "");
+
       setUserName(
         profile?.full_name ||
           user.user_metadata?.full_name ||
           "Your account"
       );
+
       setAvatar(profile?.avatar_url || "");
 
       const complete = Boolean(
@@ -100,7 +119,11 @@ export function AppShell({
       setPending(!complete);
       setReady(true);
 
-      if (!complete && pathname !== "/profile") {
+      if (
+        !complete &&
+        pathname !== "/profile" &&
+        pathname !== "/admin"
+      ) {
         router.replace("/profile?complete=1");
       }
     }
@@ -175,6 +198,9 @@ export function AppShell({
     const supabase = createClient();
     await supabase.auth.signOut();
 
+    setIsAdmin(false);
+    setMenuOpen(false);
+
     router.replace("/login");
     router.refresh();
   }
@@ -188,6 +214,7 @@ export function AppShell({
     if (label === "Interested") return interestedCount;
     if (label === "Matches") return matchesCount;
     if (label === "Messages") return unreadCount;
+
     return 0;
   }
 
@@ -234,11 +261,33 @@ export function AppShell({
               </Link>
             );
           })}
+
+          {/* Admin only */}
+          {isAdmin && (
+            <>
+              <div className="side-label admin-label">
+                ADMINISTRATION
+              </div>
+
+              <Link
+                href="/admin"
+                className={
+                  pathname === "/admin"
+                    ? "side-link active"
+                    : "side-link"
+                }
+              >
+                <ShieldCheck size={19} />
+                Admin Access
+              </Link>
+            </>
+          )}
         </nav>
 
         <div className="sidebar-bottom">
           <div className="safety-note">
             <ShieldCheck size={18} />
+
             <div>
               <b>Your safety matters</b>
               <span>You're in control, always.</span>
@@ -282,7 +331,10 @@ export function AppShell({
               )}
 
               <span style={{ flex: 1, minWidth: 0 }}>
-                <b style={{ display: "block" }}>Your account</b>
+                <b style={{ display: "block" }}>
+                  Your account
+                </b>
+
                 <span
                   style={{
                     display: "block",
@@ -291,7 +343,9 @@ export function AppShell({
                     marginTop: 3,
                   }}
                 >
-                  {pending ? "Profile incomplete" : "Heartly member"}
+                  {pending
+                    ? "Profile incomplete"
+                    : "Heartly member"}
                 </span>
               </span>
 
@@ -343,6 +397,18 @@ export function AppShell({
                   View profile
                 </Link>
 
+                {isAdmin && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMenuOpen(false)}
+                    className="side-link"
+                    style={{ padding: "10px 5px" }}
+                  >
+                    <ShieldCheck size={17} />
+                    Admin Access
+                  </Link>
+                )}
+
                 <button
                   type="button"
                   onClick={logout}
@@ -379,7 +445,10 @@ export function AppShell({
           </div>
         )}
 
-        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
+        <nav
+          className="mobile-bottom-nav"
+          aria-label="Mobile navigation"
+        >
           {items.slice(0, 4).map((item) => {
             const Icon = item.icon;
             const isActive = active === item.label;
@@ -389,13 +458,22 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`mobile-nav-item${isActive ? " selected" : ""}`}
+                className={`mobile-nav-item${
+                  isActive ? " selected" : ""
+                }`}
                 aria-current={isActive ? "page" : undefined}
               >
                 <span className="mobile-icon-wrap">
-                  <Icon size={21} strokeWidth={isActive ? 2.5 : 2} />
-                  {count > 0 && <CountBadge count={count} />}
+                  <Icon
+                    size={21}
+                    strokeWidth={isActive ? 2.5 : 2}
+                  />
+
+                  {count > 0 && (
+                    <CountBadge count={count} />
+                  )}
                 </span>
+
                 <span>{item.label}</span>
               </Link>
             );
@@ -403,31 +481,61 @@ export function AppShell({
 
           <button
             type="button"
-            className={`mobile-nav-item${menuOpen ? " selected" : ""}`}
+            className={`mobile-nav-item${
+              menuOpen ? " selected" : ""
+            }`}
             onClick={() => setMenuOpen(!menuOpen)}
             aria-expanded={menuOpen}
           >
-            {menuOpen ? <X size={21} /> : <MoreHorizontal size={21} />}
+            {menuOpen ? (
+              <X size={21} />
+            ) : (
+              <MoreHorizontal size={21} />
+            )}
+
             <span>More</span>
           </button>
 
           {menuOpen && (
             <div className="mobile-more-menu">
-              <button type="button" onClick={() => navigateTo("/messages")}>
+              <button
+                type="button"
+                onClick={() => navigateTo("/messages")}
+              >
                 <MessageCircle size={18} />
                 Messages
-                {unreadCount > 0 && <CountBadge count={unreadCount} />}
+
+                {unreadCount > 0 && (
+                  <CountBadge count={unreadCount} />
+                )}
               </button>
 
-              <button type="button" onClick={() => navigateTo("/settings")}>
+              <button
+                type="button"
+                onClick={() => navigateTo("/settings")}
+              >
                 <Settings size={18} />
                 Settings
               </button>
 
-              <button type="button" onClick={() => navigateTo("/profile")}>
+              <button
+                type="button"
+                onClick={() => navigateTo("/profile")}
+              >
                 <UserRound size={18} />
                 My profile
               </button>
+
+              {/* Admin only */}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo("/admin")}
+                >
+                  <ShieldCheck size={18} />
+                  Admin Access
+                </button>
+              )}
 
               <button
                 type="button"
@@ -444,6 +552,10 @@ export function AppShell({
       </main>
 
       <style jsx>{`
+        .admin-label {
+          margin-top: 20px;
+        }
+
         .notification-count {
           margin-left: auto;
           min-width: 21px;
@@ -488,7 +600,8 @@ export function AppShell({
             left: 0;
             right: 0;
             min-height: 66px;
-            padding: 7px 5px calc(7px + env(safe-area-inset-bottom));
+            padding: 7px 5px
+              calc(7px + env(safe-area-inset-bottom));
             display: flex;
             align-items: center;
             justify-content: space-around;
@@ -555,7 +668,9 @@ export function AppShell({
           }
 
           .app-main {
-            padding-bottom: calc(90px + env(safe-area-inset-bottom));
+            padding-bottom: calc(
+              90px + env(safe-area-inset-bottom)
+            );
           }
         }
       `}</style>
